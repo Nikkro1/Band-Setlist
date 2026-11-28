@@ -508,7 +508,7 @@
   $('live').addEventListener('pointerup', function (e) {
     if (!sw || e.pointerId !== sw.id) return;
     var dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx > 0 ? 1 : -1);   // swipe right = next song
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);   // swipe left = next song
   });
   $('live').addEventListener('pointercancel', function () { sw = null; });
   $('lstat').addEventListener('click', function () { if (out()) sendCurrent(); else connect(true); });
