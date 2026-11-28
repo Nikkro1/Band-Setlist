@@ -43,7 +43,7 @@
   .row.cur .num { color:var(--fg); }
   .row.break { min-height:50px; }
   .row.break .handle, .row.break .rm { height:50px; }
-  .blabel { flex:1; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.16em; display:flex; align-items:center; gap:12px; }
+  .blabel { flex:1; min-height:50px; text-align:left; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.16em; display:flex; align-items:center; gap:12px; }
   .blabel::after { content:""; flex:1; height:1px; background:var(--line); }
   #empty { color:var(--dim); padding:48px 8px; text-align:center; font-size:16px; }
   #bar { position:fixed; left:0; right:0; bottom:0; background:linear-gradient(transparent,#000 30%); padding:24px 12px 14px; display:flex; gap:10px; justify-content:center; z-index:4; }
@@ -217,6 +217,18 @@
     return blank();
   }
   var S = load();
+  var VERTIGO = [['Hard To Handle',104],['The Seeker',92],['Sharp Dressed Man',127],['Mollys Chamber',147],['Teenagers',112],['Hungry Like Wolf',132],['I Saw Her Standing There',140],['Grounds For Divorce',92],['Bad Love',124],['Golden Touch',140],['Morning Glory',137],['Hush Hush',118],['Bar & Thief',160],['Vertigo',140],['Dakota',147],['Alright Now',120],'break',['I Will Follow',155],['Dani California',96],['People Watching',161],['Gimme All Lovin',124],['White Wedding',162],['Pretty Vacant',144],['I Predict A Riot',159],['Bad Case',146],['Song 2',130],['Cigarettes & Alcohol',130],['Common People',144],['Chasing Cars',104],['Johnny B Goode',168],['Sex On Fire',154],['Brightside',148],'encore',['Summer 69',139]];
+  (function seed() {
+    S.seeds = S.seeds || {}; if (S.seeds.vertigo) return;
+    var items = VERTIGO.map(function (x) {
+      if (typeof x === 'string') return x === 'encore' ? { id: uid(), type: 'break', label: 'Encore' } : { id: uid(), type: 'break' };
+      return { id: uid(), type: 'song', title: x[0], bpm: x[1], key: '', notes: '' };
+    });
+    var id = uid(); S.lists.push({ id: id, name: 'Vertigo Set List', items: items, cur: items[0].id });
+    S.lists = S.lists.filter(function (l) { return l.id === id || l.items.length || l.name !== 'My setlist'; });
+    S.active = id; S.seeds.vertigo = true;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   function L() { return S.lists.filter(function (l) { return l.id === S.active; })[0] || S.lists[0]; }
   function item(id) { return L().items.filter(function (i) { return i.id === id; })[0]; }
@@ -277,7 +289,7 @@
       var li = document.createElement('li'); li.dataset.id = it.id;
       if (it.type === 'break') {
         set++; n = 0; li.className = 'row break';
-        li.innerHTML = '<button class="handle" type="button" aria-label="Drag set break">' + GRIP + '</button><span class="blabel">SET ' + set + '</span><button class="rm" type="button" aria-label="Remove set break">' + CROSS + '</button>';
+        li.innerHTML = '<button class="handle" type="button" aria-label="Drag set break">' + GRIP + '</button><button class="blabel" type="button" aria-label="Switch between set and encore">' + (it.label ? 'ENCORE' : 'SET ' + set) + '</button><button class="rm" type="button" aria-label="Remove set break">' + CROSS + '</button>';
       } else {
         n++; li.className = 'row song' + (it.id === l.cur ? ' cur' : '');
         li.innerHTML = '<button class="handle" type="button" aria-label="Drag to reorder">' + GRIP + '</button><button class="pick" type="button"><span class="num">' + n + '</span><span class="tt"><span class="t"></span><span class="meta"></span></span></button><span class="bpm">' + (it.bpm || '–') + '</span><button class="ed" type="button" aria-label="Edit song">' + PENCIL + '</button>';
@@ -293,6 +305,7 @@
     var li = e.target.closest('li'); if (!li) return;
     var id = li.dataset.id, l = L();
     if (e.target.closest('.rm')) { l.items = l.items.filter(function (i) { return i.id !== id; }); save(); renderEdit(); }
+    else if (e.target.closest('.blabel')) { var br = item(id); br.label = br.label ? '' : 'Encore'; save(); renderEdit(); }
     else if (e.target.closest('.ed')) openSong(id);
     else if (e.target.closest('.pick')) { l.cur = id; save(); renderEdit(); }
   });
@@ -418,6 +431,7 @@
     $('mText').value.split(/\r?\n/).forEach(function (line) {
       line = line.trim(); if (!line) return;
       if (/^(-{2,}|(set )?break)$/i.test(line)) { l.items.push({ id: uid(), type: 'break' }); return; }
+      if (/^encore$/i.test(line)) { l.items.push({ id: uid(), type: 'break', label: 'Encore' }); return; }
       var m = line.match(/^(.+?)\s*(?:[,;|\t]|\s-\s)\s*(\d{2,3})\s*(?:bpm)?$/i), bpm = m ? clampBpm(m[2]) : null;
       l.items.push({ id: uid(), type: 'song', title: m && bpm ? m[1].trim() : line, bpm: m && bpm ? bpm : null, key: '', notes: '' }); added++;
     });
@@ -464,22 +478,22 @@
   }
   function renderLive() {
     var l = L(), items = l.items, i = liveIndex(), it = items[i];
-    var setNo = 1, a = 0, b = items.length;
-    items.forEach(function (x, k) { if (x.type === 'break') { if (k <= i) { setNo++; a = k + 1; } else if (k < b) b = k; } });
+    var setNo = 1, a = 0, b = items.length, name = 'SET 1', prev = 'SET 1';
+    items.forEach(function (x, k) { if (x.type === 'break') { if (k <= i) { setNo++; a = k + 1; prev = name; name = x.label ? 'ENCORE' : 'SET ' + setNo; } else if (k < b) b = k; } });
     if (!it) {
       $('lpos').textContent = l.name.toUpperCase(); $('ltitle').textContent = 'No songs yet'; $('lnotes').hidden = true;
       $('lside').hidden = true; $('lnt').textContent = '–'; $('lnb').textContent = '';
     } else if (it.type === 'break') {
-      $('lpos').textContent = 'END OF SET ' + (setNo - 1); $('ltitle').textContent = 'Set break'; $('lnotes').hidden = true; $('lside').hidden = true;
+      $('lpos').textContent = 'END OF ' + prev; $('ltitle').textContent = it.label ? 'Encore break' : 'Set break'; $('lnotes').hidden = true; $('lside').hidden = true;
     } else {
-      $('lpos').textContent = 'SET ' + setNo + '  ·  SONG ' + (i - a + 1) + ' OF ' + (b - a);
+      $('lpos').textContent = name + '  ·  SONG ' + (i - a + 1) + ' OF ' + (b - a);
       $('ltitle').textContent = it.title || 'Untitled';
       $('lnotes').hidden = !it.notes; $('lnotes').textContent = it.notes || '';
       $('lside').hidden = false; $('lbpm').textContent = it.bpm || '–'; $('lkey').textContent = it.key || '';
     }
     if (it) {
       var nx = items[i + 1];
-      $('lnt').textContent = !nx ? 'End of show' : (nx.type === 'break' ? 'Set break' : (nx.title || 'Untitled'));
+      $('lnt').textContent = !nx ? 'End of show' : (nx.type === 'break' ? (nx.label ? 'Encore break' : 'Set break') : (nx.title || 'Untitled'));
       $('lnb').textContent = nx && nx.type === 'song' && nx.bpm ? nx.bpm : '';
     }
     showConn(); fitTitle();
