@@ -4,160 +4,541 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
-<title>Quad Cortex Tempo Test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Setlist</title>
 <style>
-  :root { --fg:#fff; --dim:#8a8a8a; --line:#2a2a2a; --ok:#39d98a; --bad:#ff6b6b; }
+  :root { --fg:#fff; --dim:#8f8f8f; --line:#262626; --ok:#39d98a; --bad:#ff6b6b; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { margin:0; background:#000; color:var(--fg); }
-  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:20px 16px 40px; max-width:560px; margin:0 auto; line-height:1.4; }
-  h1 { font-size:15px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 16px; }
-  .status { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; font-size:15px; }
-  .dot { width:10px; height:10px; border-radius:50%; background:var(--dim); flex:none; }
-  .status.ok .dot { background:var(--ok); } .status.bad .dot { background:var(--bad); }
-  button, select { font:inherit; color:var(--fg); background:#000; border:1px solid var(--fg); border-radius:12px; min-height:56px; padding:0 16px; }
-  button:active { background:#fff; color:#000; }
-  button:disabled { border-color:var(--line); color:var(--dim); }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--ok); outline-offset:2px; }
-  #connect { width:100%; margin-top:12px; font-weight:600; }
-  .bpm { display:grid; grid-template-columns:64px 1fr 64px; gap:10px; align-items:center; margin:28px 0 6px; }
-  .bpm button { font-size:30px; padding:0; min-height:72px; }
-  #bpm { width:100%; background:#000; color:var(--fg); border:0; border-bottom:1px solid var(--line); text-align:center; font-size:84px; font-weight:700; font-variant-numeric:tabular-nums; padding:0; min-width:0; }
-  #bpm::-webkit-outer-spin-button, #bpm::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
-  #bpm { -moz-appearance:textfield; }
-  .unit { text-align:center; color:var(--dim); font-size:13px; letter-spacing:.2em; margin-bottom:20px; }
-  #send { width:100%; min-height:84px; font-size:22px; font-weight:700; background:#fff; color:#000; }
-  #send:active { background:#000; color:#fff; }
-  #send:disabled { background:#000; color:var(--dim); }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
-  label { display:block; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin-bottom:6px; }
-  select { width:100%; }
-  .full { margin-top:18px; }
-  #clock { width:100%; margin-top:10px; }
-  #clock.on { border-color:var(--ok); color:var(--ok); }
-  h2 { font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); font-weight:600; margin:30px 0 8px; }
-  #log { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; color:var(--dim); border-top:1px solid var(--line); padding-top:10px; min-height:60px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .hint { color:var(--dim); font-size:13px; margin-top:8px; }
+  html,body { margin:0; height:100%; background:#000; color:var(--fg); overscroll-behavior:none; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; line-height:1.3; }
+  button,input,select,textarea { font:inherit; color:var(--fg); }
+  button { background:none; border:0; padding:0; cursor:pointer; }
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--ok); outline-offset:2px; }
+  [hidden] { display:none !important; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); flex:none; display:inline-block; }
+  .dot.ok { background:var(--ok); }
+
+  /* ---------- edit (portrait) ---------- */
+  #edit { max-width:640px; margin:0 auto; padding:0 12px 120px; }
+  body[data-mode="live"] #edit, body[data-mode="edit"] #live { display:none; }
+  header { position:sticky; top:0; z-index:5; background:#000; display:flex; align-items:center; gap:8px; padding:12px 0 10px; border-bottom:1px solid var(--line); }
+  #listBtn { flex:1; min-width:0; text-align:left; min-height:48px; display:flex; align-items:center; gap:8px; }
+  #listName { font-size:22px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #listBtn svg { flex:none; }
+  .chip { min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:22px; font-size:13px; font-weight:600; letter-spacing:.06em; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  .sethead { color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.16em; padding:18px 4px 6px; }
+  #list { list-style:none; margin:0; padding:0; }
+  .row { display:flex; align-items:center; min-height:62px; border-bottom:1px solid var(--line); background:#000; }
+  .row.dragging { background:#161616; position:relative; z-index:2; box-shadow:0 0 0 1px #444; }
+  .handle { width:44px; height:62px; flex:none; touch-action:none; color:var(--dim); display:flex; align-items:center; justify-content:center; cursor:grab; }
+  .pick { flex:1; min-width:0; min-height:62px; display:flex; align-items:center; gap:10px; text-align:left; }
+  .num { width:22px; flex:none; color:var(--dim); font-size:14px; font-variant-numeric:tabular-nums; text-align:right; }
+  .tt { min-width:0; flex:1; }
+  .t { display:block; font-size:18px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta { display:block; font-size:13px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bpm { width:52px; flex:none; text-align:right; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .ed, .rm { width:48px; height:62px; flex:none; color:var(--dim); display:flex; align-items:center; justify-content:center; }
+  .row.cur { box-shadow:inset 3px 0 0 var(--fg); }
+  .row.cur .num { color:var(--fg); }
+  .row.break { min-height:50px; }
+  .row.break .handle, .row.break .rm { height:50px; }
+  .blabel { flex:1; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.16em; display:flex; align-items:center; gap:12px; }
+  .blabel::after { content:""; flex:1; height:1px; background:var(--line); }
+  #empty { color:var(--dim); padding:48px 8px; text-align:center; font-size:16px; }
+  #bar { position:fixed; left:0; right:0; bottom:0; background:linear-gradient(transparent,#000 30%); padding:24px 12px 14px; display:flex; gap:10px; justify-content:center; z-index:4; }
+  #bar > div { display:flex; gap:10px; width:100%; max-width:616px; }
+  .btn { min-height:54px; border:1px solid var(--fg); border-radius:14px; padding:0 16px; font-weight:600; font-size:16px; background:#000; }
+  .btn.solid { background:#fff; color:#000; }
+  .btn.quiet { border-color:var(--line); }
+  .btn.warn { border-color:var(--bad); color:var(--bad); }
+  #bar .btn { flex:1; }
+
+  /* ---------- sheets ---------- */
+  .scrim { position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { width:100%; max-width:640px; max-height:92%; overflow:auto; background:#0d0d0d; border:1px solid var(--line); border-bottom:0; border-radius:18px 18px 0 0; padding:18px 16px 22px; }
+  .sheet h2 { margin:0 0 14px; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+  .sheet h3 { margin:22px 0 8px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:700; }
+  label { display:block; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin:14px 0 6px; }
+  input[type=text], input[type=number], select, textarea { width:100%; min-height:52px; background:#000; border:1px solid #3a3a3a; border-radius:12px; padding:0 14px; font-size:18px; }
+  textarea { padding:12px 14px; min-height:150px; resize:vertical; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .bpmrow { display:grid; grid-template-columns:1fr 54px 54px 76px; gap:8px; }
+  .bpmrow .btn { padding:0; }
+  .acts { display:flex; gap:10px; margin-top:22px; }
+  .acts .btn { flex:1; }
+  .lists button.li { width:100%; min-height:54px; text-align:left; padding:0 12px; border-bottom:1px solid var(--line); font-size:18px; display:flex; align-items:center; gap:10px; }
+  .lists button.li.on { font-weight:700; }
+  .lists button.li .c { margin-left:auto; color:var(--dim); font-size:14px; font-weight:400; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .hint { color:var(--dim); font-size:13px; margin:8px 0 0; }
+
+  /* ---------- live (landscape) ---------- */
+  #live { position:fixed; inset:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; padding:10px 22px 12px; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #ltop { display:flex; align-items:center; gap:12px; color:var(--dim); font-size:14px; font-weight:700; letter-spacing:.14em; min-height:44px; }
+  #lpos { flex:1; }
+  #lstat { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 4px; color:var(--dim); font-weight:700; letter-spacing:.14em; font-size:14px; }
+  #lstat.bad { color:var(--bad); }
+  #lexit { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:22px; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.14em; }
+  #lmain { display:flex; align-items:center; gap:24px; min-height:0; min-width:0; }
+  #ltitlebox { flex:1; min-width:0; height:100%; display:flex; flex-direction:column; justify-content:center; overflow:hidden; }
+  #ltitle { font-weight:800; line-height:1.04; overflow-wrap:break-word; }
+  #lnotes { color:#c9c9c9; font-size:clamp(15px,5vh,22px); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #lside { flex:none; text-align:right; }
+  #lbpm { font-size:clamp(64px,34vh,170px); font-weight:800; line-height:.9; font-variant-numeric:tabular-nums; }
+  #lbpmu { color:var(--dim); font-size:13px; font-weight:700; letter-spacing:.2em; margin-top:6px; }
+  #lkey { font-size:clamp(18px,7vh,32px); font-weight:700; margin-top:4px; }
+  #lnext { border-top:1px solid var(--line); padding-top:10px; display:flex; align-items:baseline; gap:14px; color:#c9c9c9; font-size:clamp(20px,8vh,34px); font-weight:600; }
+  #lnext .lab { color:var(--dim); font-size:13px; font-weight:700; letter-spacing:.2em; flex:none; }
+  #lnt { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #lnb { flex:none; font-variant-numeric:tabular-nums; }
 </style>
 </head>
-<body>
-<h1>Quad Cortex tempo test</h1>
+<body data-mode="edit">
 
-<div id="status" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Not connected</span></div>
-<button id="connect" type="button">Connect to Quad Cortex</button>
-
-<div class="bpm">
-  <button id="minus" type="button" aria-label="Decrease tempo">−</button>
-  <input id="bpm" type="number" inputmode="numeric" min="40" max="300" step="1" value="120" aria-label="Tempo in beats per minute">
-  <button id="plus" type="button" aria-label="Increase tempo">+</button>
+<!-- ================= EDIT ================= -->
+<div id="edit">
+  <header>
+    <button id="listBtn" type="button" aria-label="Setlists and settings">
+      <span id="listName"></span>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="connBtn" class="chip" type="button"><span class="dot" id="cdot"></span><span id="ctext">CONNECT</span></button>
+    <button id="goLive" class="chip" type="button">LIVE</button>
+  </header>
+  <div id="set1" class="sethead">SET 1</div>
+  <ul id="list"></ul>
+  <div id="empty" hidden>No songs yet.<br>Add one, or paste a whole list from the menu.</div>
 </div>
-<div class="unit">BPM</div>
+<div id="bar"><div>
+  <button id="addBreak" class="btn quiet" type="button">+ Set break</button>
+  <button id="addSong" class="btn solid" type="button">+ Add song</button>
+</div></div>
 
-<button id="send" type="button" disabled>Send tempo</button>
-
-<div class="row">
-  <div><label for="taps">Taps sent</label>
-    <select id="taps"><option value="2">2 taps</option><option value="3">3 taps</option><option value="4">4 taps</option></select></div>
-  <div><label for="chan">MIDI channel</label><select id="chan"></select></div>
+<!-- ================= LIVE ================= -->
+<div id="live">
+  <div id="ltop">
+    <span id="lpos"></span>
+    <button id="lstat" type="button"><span class="dot" id="ldot"></span><span id="ltext"></span></button>
+    <button id="lexit" type="button">LIST</button>
+  </div>
+  <div id="lmain">
+    <div id="ltitlebox"><div id="ltitle"></div><div id="lnotes"></div></div>
+    <div id="lside"><div id="lbpm"></div><div id="lbpmu">BPM</div><div id="lkey"></div></div>
+  </div>
+  <div id="lnext"><span class="lab">NEXT</span><span id="lnt"></span><span id="lnb"></span></div>
 </div>
-<div class="full"><label for="out">Output device</label><select id="out" disabled><option>None found</option></select></div>
 
-<h2>Backup method</h2>
-<button id="clock" type="button" disabled>Start MIDI clock</button>
-<p class="hint">Streams a continuous clock at the tempo above instead of taps. Only needed if "Send tempo" lands on the wrong BPM.</p>
+<!-- ================= SHEETS ================= -->
+<div id="songSheet" class="scrim" hidden>
+  <form class="sheet" id="songForm" autocomplete="off">
+    <h2 id="songHead">Song</h2>
+    <label for="fTitle">Title</label>
+    <input id="fTitle" type="text" enterkeyhint="next">
+    <label for="fBpm">Tempo (BPM)</label>
+    <div class="bpmrow">
+      <input id="fBpm" type="number" inputmode="numeric" min="40" max="300" step="1">
+      <button class="btn quiet" type="button" id="fMinus" aria-label="Decrease tempo">−</button>
+      <button class="btn quiet" type="button" id="fPlus" aria-label="Increase tempo">+</button>
+      <button class="btn" type="button" id="fTap">Tap</button>
+    </div>
+    <div class="two">
+      <div><label for="fKey">Key</label><input id="fKey" type="text" maxlength="12"></div>
+      <div><label for="fNotes">Notes</label><input id="fNotes" type="text" maxlength="80"></div>
+    </div>
+    <div class="acts">
+      <button class="btn warn" type="button" id="fDelete">Delete</button>
+      <button class="btn quiet" type="button" id="fCancel">Cancel</button>
+      <button class="btn solid" type="submit">Save</button>
+    </div>
+  </form>
+</div>
 
-<h2>Log</h2>
-<div id="log">Nothing sent yet.</div>
+<div id="menuSheet" class="scrim" hidden>
+  <div class="sheet">
+    <h2>Setlists</h2>
+    <div class="lists" id="lists"></div>
+    <div class="grid2" style="margin-top:14px">
+      <button class="btn" type="button" id="mNew">New setlist</button>
+      <button class="btn quiet" type="button" id="mDup">Duplicate this one</button>
+      <button class="btn quiet" type="button" id="mRename">Rename</button>
+      <button class="btn warn" type="button" id="mDelete">Delete</button>
+    </div>
+    <div id="nameBox" hidden>
+      <label for="mName">Setlist name</label>
+      <input id="mName" type="text" maxlength="40">
+      <div class="acts"><button class="btn solid" type="button" id="mNameOk">Save name</button></div>
+    </div>
+
+    <h3>Add many songs</h3>
+    <button class="btn quiet" type="button" id="mPaste" style="width:100%">Paste a list</button>
+    <div id="pasteBox" hidden>
+      <label for="mText">One song per line, tempo after a comma</label>
+      <textarea id="mText" placeholder="Mr. Brightside, 148&#10;Valerie, 106&#10;break&#10;Sex on Fire, 153"></textarea>
+      <div class="acts"><button class="btn solid" type="button" id="mPasteOk">Add to this setlist</button></div>
+    </div>
+
+    <h3>Quad Cortex</h3>
+    <div class="two">
+      <div><label for="sChan">MIDI channel</label><select id="sChan"></select></div>
+      <div><label for="sTaps">Taps sent</label><select id="sTaps"><option value="2">2 taps</option><option value="3">3 taps</option><option value="4">4 taps</option></select></div>
+    </div>
+    <label for="sOut">Output device</label>
+    <select id="sOut"><option value="">Not connected</option></select>
+
+    <h3>Backup</h3>
+    <div class="grid2">
+      <button class="btn quiet" type="button" id="mExport">Save backup file</button>
+      <button class="btn quiet" type="button" id="mImport">Restore backup</button>
+    </div>
+    <input type="file" id="mFile" accept="application/json,.json" hidden>
+    <p class="hint" id="mMsg">Setlists are stored on this phone only.</p>
+    <div class="acts"><button class="btn solid" type="button" id="mClose">Done</button></div>
+  </div>
+</div>
 
 <script>
 (function () {
+  'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var midi = null, clockTimer = null, nextTick = 0, logLines = [];
+  var KEY = 'setlist-v1';
+  var GRIP = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  var PENCIL = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 16l1-4L12.5 2.5l3 3L6 15l-4 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  var CROSS = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
-  for (var c = 1; c <= 16; c++) { var o = document.createElement('option'); o.value = c; o.textContent = 'Channel ' + c; $('chan').appendChild(o); }
+  function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function clampBpm(n) { n = Math.round(Number(n)); return isFinite(n) && n > 0 ? Math.min(300, Math.max(40, n)) : null; }
 
-  function load(k, d) { try { var v = localStorage.getItem('qc-' + k); return v === null ? d : v; } catch (e) { return d; } }
-  function save(k, v) { try { localStorage.setItem('qc-' + k, v); } catch (e) {} }
-  $('bpm').value = load('bpm', '120'); $('taps').value = load('taps', '2'); $('chan').value = load('chan', '1');
-
-  function bpm() { var n = Math.round(Number($('bpm').value)); if (!isFinite(n)) n = 120; return Math.min(300, Math.max(40, n)); }
-  function setBpm(n) { $('bpm').value = Math.min(300, Math.max(40, n)); save('bpm', $('bpm').value); }
-  function status(text, cls) { $('statusText').textContent = text; $('status').className = 'status' + (cls ? ' ' + cls : ''); }
-  function log(line) {
-    var t = new Date().toLocaleTimeString([], { hour12: false });
-    logLines.unshift(t + '  ' + line); logLines = logLines.slice(0, 8);
-    $('log').textContent = logLines.join('\n');
+  /* ---------- state ---------- */
+  function blank() { var id = uid(); return { v: 1, lists: [{ id: id, name: 'My setlist', items: [], cur: null }], active: id, settings: { chan: 1, taps: 2 } }; }
+  function valid(j) { return j && Array.isArray(j.lists) && j.lists.length && j.lists.every(function (l) { return l && l.id && Array.isArray(l.items); }); }
+  function load() {
+    try { var j = JSON.parse(localStorage.getItem(KEY)); if (valid(j)) { j.settings = j.settings || { chan: 1, taps: 2 }; return j; } } catch (e) {}
+    return blank();
   }
-  function output() { if (!midi) return null; return midi.outputs.get($('out').value) || null; }
+  var S = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function L() { return S.lists.filter(function (l) { return l.id === S.active; })[0] || S.lists[0]; }
+  function item(id) { return L().items.filter(function (i) { return i.id === id; })[0]; }
 
-  function refresh() {
-    var sel = $('out'), keep = sel.value, outs = [];
-    midi.outputs.forEach(function (o) { outs.push(o); });
-    sel.innerHTML = '';
-    if (!outs.length) {
-      sel.innerHTML = '<option>None found</option>'; sel.disabled = true;
-      $('send').disabled = true; $('clock').disabled = true; stopClock();
-      status('No MIDI device found. Plug in the Quad Cortex and switch on MIDI Over USB in its MIDI settings.', 'bad');
-      return;
-    }
-    outs.forEach(function (o) {
-      var opt = document.createElement('option'); opt.value = o.id; opt.textContent = o.name || 'MIDI device'; sel.appendChild(opt);
-    });
-    var pick = outs.filter(function (o) { return o.id === keep; })[0]
-      || outs.filter(function (o) { return /quad|cortex|neural/i.test(o.name || ''); })[0] || outs[0];
-    sel.value = pick.id; sel.disabled = false;
-    $('send').disabled = false; $('clock').disabled = false;
-    status('Connected: ' + (pick.name || 'MIDI device'), 'ok');
+  /* ---------- MIDI ---------- */
+  var midi = null, outId = '', sendTimer = null, busyUntil = 0, flashTimer = null, flashText = '';
+  function outs() { var a = []; if (midi) midi.outputs.forEach(function (o) { a.push(o); }); return a; }
+  function out() { return outs().filter(function (o) { return o.id === outId; })[0] || null; }
+  function pickOut() {
+    var a = outs();
+    var p = a.filter(function (o) { return o.id === outId; })[0]
+      || a.filter(function (o) { return /quad|cortex|neural/i.test(o.name || ''); })[0] || a[0];
+    outId = p ? p.id : '';
+    var sel = $('sOut'); sel.innerHTML = '';
+    if (!a.length) sel.innerHTML = '<option value="">Not connected</option>';
+    a.forEach(function (o) { var op = document.createElement('option'); op.value = o.id; op.textContent = o.name || 'MIDI device'; sel.appendChild(op); });
+    sel.value = outId;
+    showConn();
   }
-
-  $('connect').addEventListener('click', function () {
-    if (!navigator.requestMIDIAccess) {
-      status('This view cannot send MIDI. Open this page in the Chrome browser on your phone.', 'bad');
-      log('Web MIDI is not available here.'); return;
-    }
-    status('Asking for permission…');
-    navigator.requestMIDIAccess({ sysex: false }).then(function (access) {
-      midi = access; midi.onstatechange = refresh; refresh();
-    }).catch(function (err) {
-      status('MIDI access was blocked. If you are viewing this inside the Claude app, open it in Chrome instead.', 'bad');
-      log('Blocked: ' + (err && err.name ? err.name : 'unknown error'));
-    });
-  });
-
-  $('send').addEventListener('click', function () {
-    var out = output(); if (!out) { refresh(); return; }
-    var b = bpm(); setBpm(b);
-    var taps = Number($('taps').value), ch = Number($('chan').value) - 1;
-    var gap = 60000 / b, start = performance.now() + 30;
+  function showConn() {
+    var ok = !!out();
+    $('cdot').className = 'dot' + (ok ? ' ok' : ''); $('ctext').textContent = ok ? 'QC' : 'CONNECT';
+    $('ldot').className = 'dot' + (ok ? ' ok' : '');
+    $('lstat').className = ok ? '' : 'bad';
+    $('ltext').textContent = ok ? (flashText || 'READY') : 'NOT CONNECTED';
+  }
+  function connect(thenSend) {
+    if (!navigator.requestMIDIAccess) { $('mMsg').textContent = 'This browser cannot send MIDI. Use Chrome.'; return; }
+    navigator.requestMIDIAccess({ sysex: false }).then(function (a) {
+      midi = a; midi.onstatechange = pickOut; pickOut();
+      if (thenSend) sendCurrent();
+    }).catch(function () { showConn(); });
+  }
+  function flash(t) { flashText = t; showConn(); clearTimeout(flashTimer); flashTimer = setTimeout(function () { flashText = ''; showConn(); }, 2500); }
+  function sendTempo(bpm) {
+    var o = out(); if (!o) { showConn(); return; }
+    var gap = 60000 / bpm, t0 = performance.now() + 20, n = Number(S.settings.taps) || 2, ch = (Number(S.settings.chan) || 1) - 1;
     try {
-      for (var i = 0; i < taps; i++) out.send([0xB0 | ch, 44, 127], start + i * gap);
-      log(b + ' BPM: ' + taps + ' taps of CC44, ' + gap.toFixed(1) + ' ms apart, ch ' + (ch + 1));
-    } catch (e) { log('Send failed: ' + e.name); status('Send failed. Reconnect the cable and press Connect.', 'bad'); }
-  });
-
-  function stopClock() {
-    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-    $('clock').classList.remove('on'); $('clock').textContent = 'Start MIDI clock';
+      for (var i = 0; i < n; i++) o.send([0xB0 | ch, 44, 127], t0 + i * gap);
+      busyUntil = t0 + (n - 1) * gap; flash('SENT ' + bpm);
+    } catch (e) { flash('SEND FAILED'); }
   }
-  $('clock').addEventListener('click', function () {
-    if (clockTimer) { stopClock(); log('MIDI clock stopped'); return; }
-    var out = output(); if (!out) return;
-    nextTick = performance.now() + 50;
-    clockTimer = setInterval(function () {
-      var o = output(); if (!o) { stopClock(); return; }
-      var step = 60000 / bpm() / 24, horizon = performance.now() + 120;
-      try { while (nextTick < horizon) { o.send([0xF8], nextTick); nextTick += step; } }
-      catch (e) { stopClock(); log('Clock failed: ' + e.name); }
-    }, 25);
-    $('clock').classList.add('on'); $('clock').textContent = 'Stop MIDI clock';
-    log('MIDI clock running at ' + bpm() + ' BPM');
+  // Wait briefly so skipping through songs sends only the last tempo, and never overlap a tap pair in flight.
+  function queueSend(bpm) {
+    clearTimeout(sendTimer);
+    var wait = Math.max(200, busyUntil - performance.now() + 80);
+    sendTimer = setTimeout(function () { sendTempo(bpm); }, wait);
+  }
+  function sendCurrent() { var it = item(L().cur); if (it && it.type === 'song' && it.bpm) queueSend(it.bpm); }
+
+  /* ---------- edit view ---------- */
+  function renderEdit() {
+    var l = L(), ul = $('list'), n = 0, set = 1;
+    $('listName').textContent = l.name;
+    ul.innerHTML = '';
+    $('empty').hidden = l.items.length > 0; $('set1').hidden = l.items.length === 0;
+    l.items.forEach(function (it) {
+      var li = document.createElement('li'); li.dataset.id = it.id;
+      if (it.type === 'break') {
+        set++; n = 0; li.className = 'row break';
+        li.innerHTML = '<button class="handle" type="button" aria-label="Drag set break">' + GRIP + '</button><span class="blabel">SET ' + set + '</span><button class="rm" type="button" aria-label="Remove set break">' + CROSS + '</button>';
+      } else {
+        n++; li.className = 'row song' + (it.id === l.cur ? ' cur' : '');
+        li.innerHTML = '<button class="handle" type="button" aria-label="Drag to reorder">' + GRIP + '</button><button class="pick" type="button"><span class="num">' + n + '</span><span class="tt"><span class="t"></span><span class="meta"></span></span></button><span class="bpm">' + (it.bpm || '–') + '</span><button class="ed" type="button" aria-label="Edit song">' + PENCIL + '</button>';
+        li.querySelector('.t').textContent = it.title || 'Untitled';
+        var m = [it.key, it.notes].filter(Boolean).join(' · '), me = li.querySelector('.meta');
+        if (m) me.textContent = m; else me.remove();
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  $('list').addEventListener('click', function (e) {
+    var li = e.target.closest('li'); if (!li) return;
+    var id = li.dataset.id, l = L();
+    if (e.target.closest('.rm')) { l.items = l.items.filter(function (i) { return i.id !== id; }); save(); renderEdit(); }
+    else if (e.target.closest('.ed')) openSong(id);
+    else if (e.target.closest('.pick')) { l.cur = id; save(); renderEdit(); }
   });
 
-  $('minus').addEventListener('click', function () { setBpm(bpm() - 1); });
-  $('plus').addEventListener('click', function () { setBpm(bpm() + 1); });
-  $('bpm').addEventListener('change', function () { setBpm(bpm()); });
-  $('taps').addEventListener('change', function () { save('taps', $('taps').value); });
-  $('chan').addEventListener('change', function () { save('chan', $('chan').value); });
-  $('out').addEventListener('change', function () { var o = output(); if (o) status('Connected: ' + (o.name || 'MIDI device'), 'ok'); });
+  /* drag and drop: the dragged row stays put in the DOM; its neighbours hop over it */
+  var drag = null;
+  function mid(el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; }
+  function dragMove(y) {
+    var li = drag.li, ul = $('list'), n;
+    while ((n = li.nextElementSibling) && y > mid(n)) ul.insertBefore(n, li);
+    while ((n = li.previousElementSibling) && y < mid(n)) ul.insertBefore(n, li.nextSibling);
+  }
+  $('list').addEventListener('pointerdown', function (e) {
+    var h = e.target.closest('.handle'); if (!h || drag) return;
+    e.preventDefault();
+    drag = { li: h.closest('li'), pid: e.pointerId, y: e.clientY };
+    drag.li.classList.add('dragging');
+    drag.scroll = setInterval(function () {
+      var y = drag.y, H = window.innerHeight, d = y < 90 ? -10 : (y > H - 130 ? 10 : 0);
+      if (d) { window.scrollBy(0, d); dragMove(y); }
+    }, 16);
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.y = e.clientY; dragMove(e.clientY);
+  });
+  function dragEnd(e) {
+    if (!drag || (e && e.pointerId !== drag.pid)) return;
+    clearInterval(drag.scroll);
+    var l = L(), order = [].map.call($('list').children, function (c) { return c.dataset.id; });
+    l.items.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
+    drag = null; save(); renderEdit();
+  }
+  window.addEventListener('pointerup', dragEnd);
+  window.addEventListener('pointercancel', dragEnd);
+
+  $('addBreak').addEventListener('click', function () { L().items.push({ id: uid(), type: 'break' }); save(); renderEdit(); window.scrollTo(0, document.body.scrollHeight); });
+  $('addSong').addEventListener('click', function () { openSong(null); });
+  $('connBtn').addEventListener('click', function () { connect(false); });
+
+  /* ---------- song sheet ---------- */
+  var editing = null, taps = [], delArmed = false;
+  function openSong(id) {
+    editing = id; var it = id ? item(id) : null;
+    $('songHead').textContent = it ? 'Edit song' : 'New song';
+    $('fTitle').value = it ? it.title : ''; $('fBpm').value = it && it.bpm ? it.bpm : '';
+    $('fKey').value = it ? (it.key || '') : ''; $('fNotes').value = it ? (it.notes || '') : '';
+    $('fDelete').hidden = !it; delArmed = false; $('fDelete').textContent = 'Delete'; taps = [];
+    $('songSheet').hidden = false;
+    if (!it) $('fTitle').focus();
+  }
+  function closeSong() { $('songSheet').hidden = true; editing = null; if (document.activeElement) document.activeElement.blur(); }
+  $('songForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = $('fTitle').value.trim(); if (!title) { $('fTitle').focus(); return; }
+    var data = { title: title, bpm: clampBpm($('fBpm').value), key: $('fKey').value.trim(), notes: $('fNotes').value.trim() };
+    var l = L();
+    if (editing) { var it = item(editing); if (it) { it.title = data.title; it.bpm = data.bpm; it.key = data.key; it.notes = data.notes; } }
+    else { data.id = uid(); data.type = 'song'; l.items.push(data); if (!l.cur) l.cur = data.id; }
+    var added = !editing; save(); closeSong(); renderEdit();
+    if (added) window.scrollTo(0, document.body.scrollHeight);
+  });
+  $('fCancel').addEventListener('click', closeSong);
+  $('fDelete').addEventListener('click', function () {
+    if (!delArmed) { delArmed = true; $('fDelete').textContent = 'Tap again'; return; }
+    var l = L(), id = editing; l.items = l.items.filter(function (i) { return i.id !== id; });
+    if (l.cur === id) l.cur = null; save(); closeSong(); renderEdit();
+  });
+  $('fMinus').addEventListener('click', function () { $('fBpm').value = clampBpm((Number($('fBpm').value) || 121) - 1); });
+  $('fPlus').addEventListener('click', function () { $('fBpm').value = clampBpm((Number($('fBpm').value) || 119) + 1); });
+  $('fTap').addEventListener('click', function () {
+    var now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(now); if (taps.length > 6) taps.shift();
+    if (taps.length >= 2) { var b = clampBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1))); if (b) $('fBpm').value = b; }
+  });
+  $('songSheet').addEventListener('click', function (e) { if (e.target === $('songSheet')) closeSong(); });
+
+  /* ---------- menu sheet ---------- */
+  var naming = null, mDelArmed = false;
+  function renderMenu() {
+    var box = $('lists'); box.innerHTML = '';
+    S.lists.forEach(function (l) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'li' + (l.id === S.active ? ' on' : ''); b.dataset.id = l.id;
+      var name = document.createElement('span'); name.textContent = (l.id === S.active ? '● ' : '') + l.name;
+      var c = document.createElement('span'); c.className = 'c';
+      var n = l.items.filter(function (i) { return i.type === 'song'; }).length; c.textContent = n + (n === 1 ? ' song' : ' songs');
+      b.appendChild(name); b.appendChild(c); box.appendChild(b);
+    });
+    $('sChan').value = S.settings.chan; $('sTaps').value = S.settings.taps;
+    $('nameBox').hidden = true; $('pasteBox').hidden = true; mDelArmed = false; $('mDelete').textContent = 'Delete';
+  }
+  function openMenu() { renderMenu(); $('menuSheet').hidden = false; }
+  function closeMenu() { $('menuSheet').hidden = true; renderEdit(); }
+  for (var c = 1; c <= 16; c++) { var op = document.createElement('option'); op.value = c; op.textContent = 'Channel ' + c; $('sChan').appendChild(op); }
+  $('listBtn').addEventListener('click', openMenu);
+  $('mClose').addEventListener('click', closeMenu);
+  $('menuSheet').addEventListener('click', function (e) { if (e.target === $('menuSheet')) closeMenu(); });
+  $('lists').addEventListener('click', function (e) { var b = e.target.closest('.li'); if (!b) return; S.active = b.dataset.id; save(); renderMenu(); renderEdit(); });
+  function askName(mode, value) { naming = mode; $('nameBox').hidden = false; $('mName').value = value; $('mName').focus(); $('mName').select(); }
+  $('mNew').addEventListener('click', function () { askName('new', 'New setlist'); });
+  $('mRename').addEventListener('click', function () { askName('rename', L().name); });
+  $('mNameOk').addEventListener('click', function () {
+    var name = $('mName').value.trim() || 'Setlist';
+    if (naming === 'new') { var id = uid(); S.lists.push({ id: id, name: name, items: [], cur: null }); S.active = id; }
+    else L().name = name;
+    save(); renderMenu(); renderEdit();
+  });
+  $('mDup').addEventListener('click', function () {
+    var src = L(), id = uid(), copy = JSON.parse(JSON.stringify(src.items));
+    copy.forEach(function (i) { i.id = uid(); });
+    S.lists.push({ id: id, name: src.name + ' copy', items: copy, cur: null }); S.active = id; save(); renderMenu(); renderEdit();
+  });
+  $('mDelete').addEventListener('click', function () {
+    if (!mDelArmed) { mDelArmed = true; $('mDelete').textContent = 'Tap again'; return; }
+    var id = L().id; S.lists = S.lists.filter(function (l) { return l.id !== id; });
+    if (!S.lists.length) S = blank(); else S.active = S.lists[0].id;
+    save(); renderMenu(); renderEdit();
+  });
+  $('mPaste').addEventListener('click', function () { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) $('mText').focus(); });
+  $('mPasteOk').addEventListener('click', function () {
+    var l = L(), added = 0;
+    $('mText').value.split(/\r?\n/).forEach(function (line) {
+      line = line.trim(); if (!line) return;
+      if (/^(-{2,}|(set )?break)$/i.test(line)) { l.items.push({ id: uid(), type: 'break' }); return; }
+      var m = line.match(/^(.+?)\s*(?:[,;|\t]|\s-\s)\s*(\d{2,3})\s*(?:bpm)?$/i), bpm = m ? clampBpm(m[2]) : null;
+      l.items.push({ id: uid(), type: 'song', title: m && bpm ? m[1].trim() : line, bpm: m && bpm ? bpm : null, key: '', notes: '' }); added++;
+    });
+    if (!l.cur && l.items.length) { var f = l.items.filter(function (i) { return i.type === 'song'; })[0]; l.cur = f ? f.id : null; }
+    $('mText').value = ''; save(); renderMenu(); renderEdit();
+    $('mMsg').textContent = added + (added === 1 ? ' song added.' : ' songs added.');
+  });
+  $('sChan').addEventListener('change', function () { S.settings.chan = Number($('sChan').value); save(); });
+  $('sTaps').addEventListener('change', function () { S.settings.taps = Number($('sTaps').value); save(); });
+  $('sOut').addEventListener('change', function () { outId = $('sOut').value; showConn(); });
+  $('mExport').addEventListener('click', function () {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
+    a.download = 'setlists-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    $('mMsg').textContent = 'Backup saved to your downloads.';
+  });
+  $('mImport').addEventListener('click', function () { $('mFile').click(); });
+  $('mFile').addEventListener('change', function () {
+    var f = $('mFile').files[0]; if (!f) return;
+    f.text().then(function (t) {
+      var j = JSON.parse(t); if (!valid(j)) throw new Error('bad');
+      j.settings = j.settings || S.settings; S = j; if (!L()) S.active = S.lists[0].id;
+      save(); renderMenu(); renderEdit(); $('mMsg').textContent = 'Backup restored.';
+    }).catch(function () { $('mMsg').textContent = 'That file is not a setlist backup.'; });
+    $('mFile').value = '';
+  });
+
+  /* ---------- live view ---------- */
+  function fitTitle() {
+    var box = $('ltitlebox'), t = $('ltitle'), lo = 24, hi = 200;
+    var room = function () { return box.clientHeight - ($('lnotes').hidden ? 0 : $('lnotes').offsetHeight + 6); };
+    while (hi - lo > 2) {
+      var m = (lo + hi) / 2; t.style.fontSize = m + 'px';
+      if (t.scrollWidth > box.clientWidth || t.offsetHeight > room()) hi = m; else lo = m;
+    }
+    t.style.fontSize = lo + 'px';
+  }
+  function liveIndex() {
+    var l = L(), i = -1;
+    l.items.forEach(function (it, k) { if (it.id === l.cur) i = k; });
+    if (i < 0 && l.items.length) { i = 0; l.cur = l.items[0].id; }
+    return i;
+  }
+  function renderLive() {
+    var l = L(), items = l.items, i = liveIndex(), it = items[i];
+    var setNo = 1, a = 0, b = items.length;
+    items.forEach(function (x, k) { if (x.type === 'break') { if (k <= i) { setNo++; a = k + 1; } else if (k < b) b = k; } });
+    if (!it) {
+      $('lpos').textContent = l.name.toUpperCase(); $('ltitle').textContent = 'No songs yet'; $('lnotes').hidden = true;
+      $('lside').hidden = true; $('lnt').textContent = '–'; $('lnb').textContent = '';
+    } else if (it.type === 'break') {
+      $('lpos').textContent = 'END OF SET ' + (setNo - 1); $('ltitle').textContent = 'Set break'; $('lnotes').hidden = true; $('lside').hidden = true;
+    } else {
+      $('lpos').textContent = 'SET ' + setNo + '  ·  SONG ' + (i - a + 1) + ' OF ' + (b - a);
+      $('ltitle').textContent = it.title || 'Untitled';
+      $('lnotes').hidden = !it.notes; $('lnotes').textContent = it.notes || '';
+      $('lside').hidden = false; $('lbpm').textContent = it.bpm || '–'; $('lkey').textContent = it.key || '';
+    }
+    if (it) {
+      var nx = items[i + 1];
+      $('lnt').textContent = !nx ? 'End of show' : (nx.type === 'break' ? 'Set break' : (nx.title || 'Untitled'));
+      $('lnb').textContent = nx && nx.type === 'song' && nx.bpm ? nx.bpm : '';
+    }
+    showConn(); fitTitle();
+  }
+  function step(d) {
+    var l = L(), i = liveIndex(), j = i + d;
+    if (i < 0 || j < 0 || j >= l.items.length) return;
+    l.cur = l.items[j].id; save(); renderLive(); sendCurrent();
+  }
+  var sw = null;
+  $('live').addEventListener('pointerdown', function (e) { if (e.target.closest('button')) return; sw = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  $('live').addEventListener('pointerup', function (e) {
+    if (!sw || e.pointerId !== sw.id) return;
+    var dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx > 0 ? 1 : -1);   // swipe right = next song
+  });
+  $('live').addEventListener('pointercancel', function () { sw = null; });
+  $('lstat').addEventListener('click', function () { if (out()) sendCurrent(); else connect(true); });
+  window.addEventListener('keydown', function (e) {
+    if (document.body.dataset.mode !== 'live') return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); step(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+  });
+
+  /* ---------- mode: portrait = edit, landscape = live ---------- */
+  var forced = null;
+  function landscape() {
+    if (screen.orientation && screen.orientation.type) return screen.orientation.type.indexOf('landscape') === 0;
+    return window.matchMedia('(orientation: landscape)').matches;
+  }
+  function apply() {
+    var m = forced || (landscape() ? 'live' : 'edit'), was = document.body.dataset.mode;
+    document.body.dataset.mode = m; $('bar').hidden = m === 'live';
+    if (m === 'live') { $('songSheet').hidden = true; $('menuSheet').hidden = true; renderLive(); if (was !== 'live') sendCurrent(); }
+    else renderEdit();
+  }
+  function turned() { forced = null; apply(); }
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', turned);
+  else window.matchMedia('(orientation: landscape)').addEventListener('change', turned);
+  window.addEventListener('resize', function () { if (document.body.dataset.mode === 'live') fitTitle(); });
+  $('goLive').addEventListener('click', function () { forced = 'live'; apply(); });
+  $('lexit').addEventListener('click', function () { forced = 'edit'; apply(); });
+
+  /* ---------- keep the screen awake ---------- */
+  var lock = null;
+  function awake() {
+    if (!navigator.wakeLock || lock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', awake);
+  document.addEventListener('pointerdown', awake);
+
+  /* ---------- start ---------- */
+  apply(); awake();
+  if (navigator.permissions && navigator.requestMIDIAccess) {
+    navigator.permissions.query({ name: 'midi' }).then(function (p) { if (p.state === 'granted') connect(false); }).catch(function () {});
+  }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  window.__setlist = { state: function () { return S; } };
 })();
 </script>
 </body>

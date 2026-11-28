@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Quad Cortex Tempo Test</title>
+<style>
+  :root { --fg:#fff; --dim:#8a8a8a; --line:#2a2a2a; --ok:#39d98a; --bad:#ff6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:#000; color:var(--fg); }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:20px 16px 40px; max-width:560px; margin:0 auto; line-height:1.4; }
+  h1 { font-size:15px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:0 0 16px; }
+  .status { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; font-size:15px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--dim); flex:none; }
+  .status.ok .dot { background:var(--ok); } .status.bad .dot { background:var(--bad); }
+  button, select { font:inherit; color:var(--fg); background:#000; border:1px solid var(--fg); border-radius:12px; min-height:56px; padding:0 16px; }
+  button:active { background:#fff; color:#000; }
+  button:disabled { border-color:var(--line); color:var(--dim); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--ok); outline-offset:2px; }
+  #connect { width:100%; margin-top:12px; font-weight:600; }
+  .bpm { display:grid; grid-template-columns:64px 1fr 64px; gap:10px; align-items:center; margin:28px 0 6px; }
+  .bpm button { font-size:30px; padding:0; min-height:72px; }
+  #bpm { width:100%; background:#000; color:var(--fg); border:0; border-bottom:1px solid var(--line); text-align:center; font-size:84px; font-weight:700; font-variant-numeric:tabular-nums; padding:0; min-width:0; }
+  #bpm::-webkit-outer-spin-button, #bpm::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  #bpm { -moz-appearance:textfield; }
+  .unit { text-align:center; color:var(--dim); font-size:13px; letter-spacing:.2em; margin-bottom:20px; }
+  #send { width:100%; min-height:84px; font-size:22px; font-weight:700; background:#fff; color:#000; }
+  #send:active { background:#000; color:#fff; }
+  #send:disabled { background:#000; color:var(--dim); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+  label { display:block; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin-bottom:6px; }
+  select { width:100%; }
+  .full { margin-top:18px; }
+  #clock { width:100%; margin-top:10px; }
+  #clock.on { border-color:var(--ok); color:var(--ok); }
+  h2 { font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); font-weight:600; margin:30px 0 8px; }
+  #log { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; color:var(--dim); border-top:1px solid var(--line); padding-top:10px; min-height:60px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .hint { color:var(--dim); font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<h1>Quad Cortex tempo test</h1>
+
+<div id="status" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Not connected</span></div>
+<button id="connect" type="button">Connect to Quad Cortex</button>
+
+<div class="bpm">
+  <button id="minus" type="button" aria-label="Decrease tempo">−</button>
+  <input id="bpm" type="number" inputmode="numeric" min="40" max="300" step="1" value="120" aria-label="Tempo in beats per minute">
+  <button id="plus" type="button" aria-label="Increase tempo">+</button>
+</div>
+<div class="unit">BPM</div>
+
+<button id="send" type="button" disabled>Send tempo</button>
+
+<div class="row">
+  <div><label for="taps">Taps sent</label>
+    <select id="taps"><option value="2">2 taps</option><option value="3">3 taps</option><option value="4">4 taps</option></select></div>
+  <div><label for="chan">MIDI channel</label><select id="chan"></select></div>
+</div>
+<div class="full"><label for="out">Output device</label><select id="out" disabled><option>None found</option></select></div>
+
+<h2>Backup method</h2>
+<button id="clock" type="button" disabled>Start MIDI clock</button>
+<p class="hint">Streams a continuous clock at the tempo above instead of taps. Only needed if "Send tempo" lands on the wrong BPM.</p>
+
+<h2>Log</h2>
+<div id="log">Nothing sent yet.</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var midi = null, clockTimer = null, nextTick = 0, logLines = [];
+
+  for (var c = 1; c <= 16; c++) { var o = document.createElement('option'); o.value = c; o.textContent = 'Channel ' + c; $('chan').appendChild(o); }
+
+  function load(k, d) { try { var v = localStorage.getItem('qc-' + k); return v === null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem('qc-' + k, v); } catch (e) {} }
+  $('bpm').value = load('bpm', '120'); $('taps').value = load('taps', '2'); $('chan').value = load('chan', '1');
+
+  function bpm() { var n = Math.round(Number($('bpm').value)); if (!isFinite(n)) n = 120; return Math.min(300, Math.max(40, n)); }
+  function setBpm(n) { $('bpm').value = Math.min(300, Math.max(40, n)); save('bpm', $('bpm').value); }
+  function status(text, cls) { $('statusText').textContent = text; $('status').className = 'status' + (cls ? ' ' + cls : ''); }
+  function log(line) {
+    var t = new Date().toLocaleTimeString([], { hour12: false });
+    logLines.unshift(t + '  ' + line); logLines = logLines.slice(0, 8);
+    $('log').textContent = logLines.join('\n');
+  }
+  function output() { if (!midi) return null; return midi.outputs.get($('out').value) || null; }
+
+  function refresh() {
+    var sel = $('out'), keep = sel.value, outs = [];
+    midi.outputs.forEach(function (o) { outs.push(o); });
+    sel.innerHTML = '';
+    if (!outs.length) {
+      sel.innerHTML = '<option>None found</option>'; sel.disabled = true;
+      $('send').disabled = true; $('clock').disabled = true; stopClock();
+      status('No MIDI device found. Plug in the Quad Cortex and switch on MIDI Over USB in its MIDI settings.', 'bad');
+      return;
+    }
+    outs.forEach(function (o) {
+      var opt = document.createElement('option'); opt.value = o.id; opt.textContent = o.name || 'MIDI device'; sel.appendChild(opt);
+    });
+    var pick = outs.filter(function (o) { return o.id === keep; })[0]
+      || outs.filter(function (o) { return /quad|cortex|neural/i.test(o.name || ''); })[0] || outs[0];
+    sel.value = pick.id; sel.disabled = false;
+    $('send').disabled = false; $('clock').disabled = false;
+    status('Connected: ' + (pick.name || 'MIDI device'), 'ok');
+  }
+
+  $('connect').addEventListener('click', function () {
+    if (!navigator.requestMIDIAccess) {
+      status('This view cannot send MIDI. Open this page in the Chrome browser on your phone.', 'bad');
+      log('Web MIDI is not available here.'); return;
+    }
+    status('Asking for permission…');
+    navigator.requestMIDIAccess({ sysex: false }).then(function (access) {
+      midi = access; midi.onstatechange = refresh; refresh();
+    }).catch(function (err) {
+      status('MIDI access was blocked. If you are viewing this inside the Claude app, open it in Chrome instead.', 'bad');
+      log('Blocked: ' + (err && err.name ? err.name : 'unknown error'));
+    });
+  });
+
+  $('send').addEventListener('click', function () {
+    var out = output(); if (!out) { refresh(); return; }
+    var b = bpm(); setBpm(b);
+    var taps = Number($('taps').value), ch = Number($('chan').value) - 1;
+    var gap = 60000 / b, start = performance.now() + 30;
+    try {
+      for (var i = 0; i < taps; i++) out.send([0xB0 | ch, 44, 127], start + i * gap);
+      log(b + ' BPM: ' + taps + ' taps of CC44, ' + gap.toFixed(1) + ' ms apart, ch ' + (ch + 1));
+    } catch (e) { log('Send failed: ' + e.name); status('Send failed. Reconnect the cable and press Connect.', 'bad'); }
+  });
+
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    $('clock').classList.remove('on'); $('clock').textContent = 'Start MIDI clock';
+  }
+  $('clock').addEventListener('click', function () {
+    if (clockTimer) { stopClock(); log('MIDI clock stopped'); return; }
+    var out = output(); if (!out) return;
+    nextTick = performance.now() + 50;
+    clockTimer = setInterval(function () {
+      var o = output(); if (!o) { stopClock(); return; }
+      var step = 60000 / bpm() / 24, horizon = performance.now() + 120;
+      try { while (nextTick < horizon) { o.send([0xF8], nextTick); nextTick += step; } }
+      catch (e) { stopClock(); log('Clock failed: ' + e.name); }
+    }, 25);
+    $('clock').classList.add('on'); $('clock').textContent = 'Stop MIDI clock';
+    log('MIDI clock running at ' + bpm() + ' BPM');
+  });
+
+  $('minus').addEventListener('click', function () { setBpm(bpm() - 1); });
+  $('plus').addEventListener('click', function () { setBpm(bpm() + 1); });
+  $('bpm').addEventListener('change', function () { setBpm(bpm()); });
+  $('taps').addEventListener('change', function () { save('taps', $('taps').value); });
+  $('chan').addEventListener('change', function () { save('chan', $('chan').value); });
+  $('out').addEventListener('change', function () { var o = output(); if (o) status('Connected: ' + (o.name || 'MIDI device'), 'ok'); });
+})();
+</script>
+</body>
+</html>
